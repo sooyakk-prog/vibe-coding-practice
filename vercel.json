@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/", "destination": "/random-presenter-picker.html" }
+  ]
+}
