@@ -159,11 +159,99 @@
     color: var(--muted);
     margin-top: 10px;
   }
+
+  input[type="text"] {
+    flex: 1;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 15px;
+    font-family: inherit;
+    outline: none;
+    min-width: 0;
+  }
+
+  input[type="text"]:focus {
+    border-color: var(--primary);
+  }
+
+  .solid-btn {
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .nickname-display {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .nickname-display span {
+    font-size: 15px;
+  }
+
+  .nickname-display b {
+    color: var(--primary-dark);
+  }
+
+  .history-list {
+    max-height: 260px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .history-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--bg);
+    border-radius: 10px;
+    font-size: 14px;
+  }
+
+  .history-item .who {
+    font-weight: 700;
+  }
+
+  .history-item .picked {
+    color: var(--primary-dark);
+    font-weight: 700;
+  }
+
+  .history-item .time {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
 </style>
 </head>
 <body>
 <div class="app">
   <h1>🎯 랜덤 발표자 뽑기</h1>
+
+  <div class="card">
+    <label class="section-title">실행자 닉네임</label>
+    <div class="nickname-display" id="nicknameDisplayRow" style="display:none;">
+      <span><b id="nicknameDisplay"></b>님으로 기록됩니다</span>
+      <button class="ghost-btn" id="changeNicknameBtn">변경</button>
+    </div>
+    <div class="row" id="nicknameInputRow" style="display:none;">
+      <input type="text" id="nicknameInput" placeholder="닉네임을 입력해주세요" maxlength="20">
+      <button class="solid-btn" id="saveNicknameBtn">저장</button>
+    </div>
+  </div>
 
   <div class="card">
     <label class="section-title" for="names">발표자 명단</label>
@@ -181,17 +269,35 @@
 
   <button class="pick-btn" id="pickBtn">🎲 뽑기</button>
   <div class="footer-note">같은 사람이 연속으로 뽑히지 않도록 자동으로 제외됩니다.</div>
+
+  <div class="card">
+    <label class="section-title">전체 뽑기 기록</label>
+    <div class="history-list" id="historyList">
+      <div class="hint">기록을 불러오는 중...</div>
+    </div>
+  </div>
 </div>
 
 <script>
+  const SUPABASE_URL = 'https://xlkgprktxtfwzzcunzar.supabase.co';
+  const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhsa2dwcmt0eHRmd3p6Y3VuemFyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ2OTM0NTAsImV4cCI6MjEwMDI2OTQ1MH0.8X_ce6pmv978ECc5pJUTBXx4NbV--EG2koCs-cY4DnM';
+
   const namesEl = document.getElementById('names');
   const countEl = document.getElementById('count');
   const resultEl = document.getElementById('result');
   const pickBtn = document.getElementById('pickBtn');
   const clearBtn = document.getElementById('clearBtn');
+  const nicknameDisplayRow = document.getElementById('nicknameDisplayRow');
+  const nicknameInputRow = document.getElementById('nicknameInputRow');
+  const nicknameDisplay = document.getElementById('nicknameDisplay');
+  const nicknameInput = document.getElementById('nicknameInput');
+  const saveNicknameBtn = document.getElementById('saveNicknameBtn');
+  const changeNicknameBtn = document.getElementById('changeNicknameBtn');
+  const historyList = document.getElementById('historyList');
 
   const NAMES_KEY = 'presenterPicker_names';
   const LAST_KEY = 'presenterPicker_lastPicked';
+  const NICKNAME_KEY = 'presenterPicker_nickname';
 
   let lastPicked = localStorage.getItem(LAST_KEY) || null;
 
@@ -202,10 +308,103 @@
       .filter(n => n.length > 0);
   }
 
+  function getNickname() {
+    return localStorage.getItem(NICKNAME_KEY);
+  }
+
+  function renderNickname() {
+    const nickname = getNickname();
+    if (nickname) {
+      nicknameDisplay.textContent = nickname;
+      nicknameDisplayRow.style.display = 'flex';
+      nicknameInputRow.style.display = 'none';
+    } else {
+      nicknameDisplayRow.style.display = 'none';
+      nicknameInputRow.style.display = 'flex';
+    }
+    updateCount();
+  }
+
+  saveNicknameBtn.addEventListener('click', () => {
+    const value = nicknameInput.value.trim();
+    if (!value) return;
+    localStorage.setItem(NICKNAME_KEY, value);
+    nicknameInput.value = '';
+    renderNickname();
+  });
+
+  changeNicknameBtn.addEventListener('click', () => {
+    nicknameInput.value = getNickname() || '';
+    nicknameDisplayRow.style.display = 'none';
+    nicknameInputRow.style.display = 'flex';
+  });
+
   function updateCount() {
     const names = parseNames();
     countEl.textContent = `현재 인원: ${names.length}명`;
-    pickBtn.disabled = names.length === 0;
+    pickBtn.disabled = names.length === 0 || !getNickname();
+  }
+
+  async function savePickResult(nickname, pickedName) {
+    try {
+      await fetch(`${SUPABASE_URL}/rest/v1/pick_history`, {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_ANON_KEY,
+          'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'return=minimal'
+        },
+        body: JSON.stringify({ nickname, picked_name: pickedName })
+      });
+    } catch (err) {
+      console.error('기록 저장 실패:', err);
+    }
+    fetchHistory();
+  }
+
+  function formatTime(isoString) {
+    return new Date(isoString).toLocaleString('ko-KR', {
+      month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+    });
+  }
+
+  async function fetchHistory() {
+    try {
+      const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/pick_history?select=nickname,picked_name,created_at&order=created_at.desc&limit=50`,
+        {
+          headers: {
+            'apikey': SUPABASE_ANON_KEY,
+            'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
+          }
+        }
+      );
+      if (!res.ok) throw new Error('요청 실패');
+      const records = await res.json();
+      renderHistory(records);
+    } catch (err) {
+      historyList.innerHTML = '<div class="hint">기록을 불러오지 못했습니다. 인터넷 연결을 확인해주세요.</div>';
+    }
+  }
+
+  function renderHistory(records) {
+    if (!records || records.length === 0) {
+      historyList.innerHTML = '<div class="hint">아직 기록이 없습니다.</div>';
+      return;
+    }
+    historyList.innerHTML = records.map(r => `
+      <div class="history-item">
+        <span><span class="who">${escapeHtml(r.nickname)}</span> → <span class="picked">${escapeHtml(r.picked_name)}</span></span>
+        <span class="time">${formatTime(r.created_at)}</span>
+      </div>
+    `).join('');
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
   }
 
   namesEl.addEventListener('input', () => {
@@ -226,7 +425,8 @@
 
   pickBtn.addEventListener('click', () => {
     const names = parseNames();
-    if (names.length === 0) return;
+    const nickname = getNickname();
+    if (names.length === 0 || !nickname) return;
 
     let pool = names;
     if (names.length > 1 && lastPicked !== null) {
@@ -245,6 +445,8 @@
     resultEl.classList.remove('result-name');
     resultEl.classList.add('result-name');
     resultEl.textContent = chosen;
+
+    savePickResult(nickname, chosen);
   });
 
   // 초기 로드: 저장된 명단 복원
@@ -252,7 +454,9 @@
   if (savedNames !== null) {
     namesEl.value = savedNames;
   }
+  renderNickname();
   updateCount();
+  fetchHistory();
 </script>
 </body>
 </html>
