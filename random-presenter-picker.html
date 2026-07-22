@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>랜덤 발표자 뽑기</title>
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --card-bg: #ffffff;
+    --primary: #4361ee;
+    --primary-dark: #3347c9;
+    --accent: #f72585;
+    --text: #1f2430;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: linear-gradient(160deg, #eef1fb, #f9fafc);
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    padding: 20px 12px 60px;
+  }
+
+  .app {
+    width: 100%;
+    max-width: 480px;
+  }
+
+  h1 {
+    text-align: center;
+    font-size: clamp(22px, 6vw, 30px);
+    margin: 8px 0 20px;
+  }
+
+  .card {
+    background: var(--card-bg);
+    border-radius: 18px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.06);
+    padding: 18px;
+    margin-bottom: 16px;
+  }
+
+  label.section-title {
+    display: block;
+    font-weight: 700;
+    margin-bottom: 8px;
+    font-size: 15px;
+  }
+
+  textarea {
+    width: 100%;
+    min-height: 140px;
+    resize: vertical;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    font-size: 16px;
+    font-family: inherit;
+    line-height: 1.5;
+    outline: none;
+    transition: border-color .15s;
+  }
+
+  textarea:focus {
+    border-color: var(--primary);
+  }
+
+  .hint {
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+
+  .row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 10px;
+    gap: 8px;
+  }
+
+  .count {
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .ghost-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .ghost-btn:active { background: #f0f1f5; }
+
+  .pick-btn {
+    width: 100%;
+    padding: 18px;
+    font-size: clamp(18px, 5vw, 22px);
+    font-weight: 800;
+    color: #fff;
+    background: linear-gradient(135deg, var(--primary), var(--accent));
+    border: none;
+    border-radius: 16px;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(67,97,238,0.35);
+    transition: transform .08s;
+  }
+
+  .pick-btn:active { transform: scale(0.97); }
+
+  .pick-btn:disabled {
+    background: #c7cad1;
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+
+  .result-card {
+    text-align: center;
+    padding: 34px 16px;
+    min-height: 140px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .result-name {
+    font-size: clamp(30px, 11vw, 52px);
+    font-weight: 900;
+    color: var(--primary-dark);
+    word-break: keep-all;
+    animation: pop .28s ease;
+  }
+
+  .result-placeholder {
+    font-size: 16px;
+    color: var(--muted);
+  }
+
+  @keyframes pop {
+    0% { transform: scale(0.85); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  .footer-note {
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 10px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🎯 랜덤 발표자 뽑기</h1>
+
+  <div class="card">
+    <label class="section-title" for="names">발표자 명단</label>
+    <textarea id="names" placeholder="한 줄에 이름 한 명씩 입력해주세요&#10;예)&#10;김민준&#10;이서연&#10;박도윤"></textarea>
+    <div class="hint">입력한 명단은 자동으로 저장되어 다음에 열 때도 유지됩니다.</div>
+    <div class="row">
+      <span class="count" id="count">현재 인원: 0명</span>
+      <button class="ghost-btn" id="clearBtn">명단 지우기</button>
+    </div>
+  </div>
+
+  <div class="card result-card">
+    <div id="result" class="result-placeholder">이름을 입력하고<br>뽑기 버튼을 눌러주세요</div>
+  </div>
+
+  <button class="pick-btn" id="pickBtn">🎲 뽑기</button>
+  <div class="footer-note">같은 사람이 연속으로 뽑히지 않도록 자동으로 제외됩니다.</div>
+</div>
+
+<script>
+  const namesEl = document.getElementById('names');
+  const countEl = document.getElementById('count');
+  const resultEl = document.getElementById('result');
+  const pickBtn = document.getElementById('pickBtn');
+  const clearBtn = document.getElementById('clearBtn');
+
+  const NAMES_KEY = 'presenterPicker_names';
+  const LAST_KEY = 'presenterPicker_lastPicked';
+
+  let lastPicked = localStorage.getItem(LAST_KEY) || null;
+
+  function parseNames() {
+    return namesEl.value
+      .split('\n')
+      .map(n => n.trim())
+      .filter(n => n.length > 0);
+  }
+
+  function updateCount() {
+    const names = parseNames();
+    countEl.textContent = `현재 인원: ${names.length}명`;
+    pickBtn.disabled = names.length === 0;
+  }
+
+  namesEl.addEventListener('input', () => {
+    localStorage.setItem(NAMES_KEY, namesEl.value);
+    updateCount();
+  });
+
+  clearBtn.addEventListener('click', () => {
+    if (!confirm('입력한 명단을 모두 지울까요?')) return;
+    namesEl.value = '';
+    localStorage.removeItem(NAMES_KEY);
+    lastPicked = null;
+    localStorage.removeItem(LAST_KEY);
+    resultEl.className = 'result-placeholder';
+    resultEl.innerHTML = '이름을 입력하고<br>뽑기 버튼을 눌러주세요';
+    updateCount();
+  });
+
+  pickBtn.addEventListener('click', () => {
+    const names = parseNames();
+    if (names.length === 0) return;
+
+    let pool = names;
+    if (names.length > 1 && lastPicked !== null) {
+      pool = names.filter(n => n !== lastPicked);
+      if (pool.length === 0) pool = names;
+    }
+
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    lastPicked = chosen;
+    localStorage.setItem(LAST_KEY, chosen);
+
+    resultEl.className = 'result-name';
+    resultEl.textContent = '';
+    // restart animation
+    void resultEl.offsetWidth;
+    resultEl.classList.remove('result-name');
+    resultEl.classList.add('result-name');
+    resultEl.textContent = chosen;
+  });
+
+  // 초기 로드: 저장된 명단 복원
+  const savedNames = localStorage.getItem(NAMES_KEY);
+  if (savedNames !== null) {
+    namesEl.value = savedNames;
+  }
+  updateCount();
+</script>
+</body>
+</html>
